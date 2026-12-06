@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Launcher Free Body Diagram Simulator</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f3f6f4;--card:#fff;--ink:#16302b;--mut:#5b716c;--line:#cfdad6;--band:#c2410c;--wt:#1d4ed8;--vx:#0f766e;--vy:#7c3aed;--gr:#8a9a95}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10201d;--card:#172b27;--ink:#e6f0ed;--mut:#9fb5af;--line:#2c4540;--band:#fb923c;--wt:#7aa2ff;--vx:#5eead4;--vy:#c4a7ff;--gr:#5d756f}}
+:root[data-theme="dark"]{--bg:#10201d;--card:#172b27;--ink:#e6f0ed;--mut:#9fb5af;--line:#2c4540;--band:#fb923c;--wt:#7aa2ff;--vx:#5eead4;--vy:#c4a7ff;--gr:#5d756f}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 "Trebuchet MS","Segoe UI",system-ui,sans-serif}
+main{max-width:1240px;margin:0 auto;padding:24px 18px 48px}
+h1{font:700 32px/1.2 Georgia,"Times New Roman",serif;margin:0 0 6px}
+p.sub{margin:0 0 18px;color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:18px}
+.ctrl{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px}
+label{display:block;font-weight:700;font-size:18px}
+label span{float:right;font-variant-numeric:tabular-nums;color:var(--band)}
+input[type=range]{width:100%;height:28px;accent-color:var(--band)}
+small{color:var(--mut);font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+button{font:inherit;font-size:17px;padding:9px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.go{background:var(--band);color:#fff;border-color:var(--band);font-weight:700;padding:10px 26px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--wt);outline-offset:2px}
+.cv{overflow-x:auto}
+canvas{display:block;width:100%;min-width:760px;height:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.k{border-left:4px solid var(--line);padding-left:12px}
+.k b{display:block;font-size:28px;font-variant-numeric:tabular-nums}
+.k i{font-style:normal;font-size:16px;color:var(--mut)}
+.leg{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:17px;margin-top:10px}
+.leg em{font-style:normal;font-weight:700}
+#note{margin-top:12px;font-size:16px}
+</style></head><body><main>
+<h1>Launcher free body diagram simulator</h1>
+<p class="sub">By Dhruv P &amp; Max R. Water balloon slingshot, launched at 45°. The speed comes from field data.</p>
+
+<div class="card">
+<div class="ctrl">
+<div><label for="L">Pull length along band <span id="Lv"></span></label><input id="L" type="range" min="1.6" max="2.5" step="0.01" value="2.438"><small>Tested range: 1.84 to 2.44 m</small></div>
+<div><label for="H">Release height above ground <span id="Hv"></span></label><input id="H" type="range" min="0" max="2.5" step="0.01" value="1.83"><small>1.83 m is the 6 ft anchor, where the balloon is released</small></div>
+<div><label for="M">Mass of balloon <span id="Mv"></span></label><input id="M" type="range" min="0.2" max="1.5" step="0.01" value="0.582"><small>Same band energy, so heavier means slower</small></div>
+</div>
+<div class="row"><button class="go" id="go">Launch</button><small>Run a trial (45° launch, measured range):</small><span id="tb"></span></div>
+<div id="note"></div>
+</div>
+
+<div class="card cv"><canvas id="c1" width="960" height="330" aria-label="Launcher with free body diagram"></canvas></div>
+<div class="card cv"><div class="row" style="margin:0 0 12px"><button class="go" id="go2">Launch</button></div><canvas id="c2" width="960" height="460" aria-label="Flight path"></canvas></div>
+
+<div class="card"><div class="grid" id="out"></div></div>
+
+<script>
+const g=9.8,m0=.582,S=Math.SQRT1_2,TL=.45;
+const trials=[[2.438,55.47,4.32],[2.288,53.34,3.79],[2.138,44.20,2.86],[1.988,41.45,2.24],[1.838,37.80,3.00]];
+let tm=null;
+const $=id=>document.getElementById(id),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const c1=$('c1').getContext('2d'),c2=$('c2').getContext('2d'),FONT='600 17px "Trebuchet MS",sans-serif';
+let st={},t0=null,run=false;
+function calc(){
+ const L=+$('L').value,h=+$('H').value,m=+$('M').value;
+ const H0=1.829,sp=(R,e)=>R*Math.sqrt(g/(2*(R+e)))*Math.SQRT2,hh=tm?H0:h;
+ const v0=sp(tm?tm[0]:31.49*L-20.88,H0),KE=.5*m0*v0*v0,v=tm?v0:Math.sqrt(2*KE/m),vx=v*S,vy=v*S;
+ const T=(vy+Math.sqrt(vy*vy+2*g*hh))/g;
+ st={L,h:hh,m,KE,v,vx,vy,T,R:vx*T,peak:hh+vy*vy/(2*g),p:m*v,Fmax:2*KE/L,W:m*g,ang:45};
+ $('Lv').textContent=L.toFixed(2)+' m ('+(L/.3048).toFixed(1)+' ft)';
+ $('Hv').textContent=h.toFixed(2)+' m';$('Mv').textContent=m.toFixed(3)+' kg';
+ let n='Pouch sits '+(1.829-L*S).toFixed(2)+' m above the ground at this pull. ';
+ if(L<1.838||L>2.438)n+='This pull is outside the tested range, so the range is an extrapolation. ';
+ if(tm)n+='Measured range for this trial: '+tm[0].toFixed(2)+' m.';
+ $('note').textContent='';
+ const k=(a,b)=>'<div class="k"><b>'+a+'</b><i>'+b+'</i></div>';
+ $('out').innerHTML=k(st.R.toFixed(1)+' m','Range')+k(st.T.toFixed(2)+' s','Flight time')+k(st.peak.toFixed(1)+' m','Peak height')+k(st.v.toFixed(1)+' m/s','Launch speed')+k(st.KE.toFixed(0)+' J','Energy from band')+k(st.p.toFixed(1)+' kg·m/s','Momentum at release')+k(st.Fmax.toFixed(0)+' N','Peak band force (estimate)')+k(st.W.toFixed(1)+' N','Weight mg')+k(st.ang.toFixed(0)+'°','Launch angle');
+}
+function arrow(c,x,y,dx,dy,col){
+ if(Math.hypot(dx,dy)<3)return;
+ c.strokeStyle=c.fillStyle=col;c.lineWidth=4;
+ c.beginPath();c.moveTo(x,y);c.lineTo(x+dx,y+dy);c.stroke();
+ const a=Math.atan2(dy,dx);c.beginPath();c.moveTo(x+dx+3*Math.cos(a),y+dy+3*Math.sin(a));
+ c.lineTo(x+dx-12*Math.cos(a-.45),y+dy-12*Math.sin(a-.45));c.lineTo(x+dx-12*Math.cos(a+.45),y+dy-12*Math.sin(a+.45));c.fill();
+}
+function txt(c,s,x,y,al,col){c.font=FONT;c.textAlign=al;c.fillStyle=col;c.fillText(s,x,y);c.textAlign='left';}
+function drawL(ts){
+ const c=c1,ink=css('--ink'),gr=css('--gr'),ax=340,ay=50,gy=270,K=120;
+ c.clearRect(0,0,960,330);
+ c.strokeStyle=gr;c.lineWidth=2;c.beginPath();c.moveTo(0,gy);c.lineTo(960,gy);c.stroke();
+ c.strokeStyle=ink;c.lineWidth=6;c.beginPath();c.moveTo(ax,gy);c.lineTo(ax,ay);c.stroke();
+ const f=ts===null?0:Math.min(ts/TL,1),pos=1-f,Lp=st.L*K,bx=ax-Lp*pos*S,by=ay+Lp*pos*S;
+ c.strokeStyle=gr;c.lineWidth=2;c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke();
+ c.setLineDash([5,6]);c.beginPath();c.moveTo(ax,ay);c.lineTo(ax,ay+Lp*S);c.stroke();c.setLineDash([]);
+ c.beginPath();c.arc(ax,ay,48,Math.PI/2,Math.PI*3/4);c.stroke();
+ txt(c,'45°',ax-14,ay+88,'right',ink);
+ txt(c,'Anchor, 1.83 m high',ax+16,ay+6,'left',ink);
+ c.fillStyle=css('--card');c.strokeStyle=ink;c.lineWidth=3;c.beginPath();c.arc(bx,by,13,0,7);c.fill();c.stroke();
+ if(f<1){const F=st.Fmax*pos;arrow(c,bx,by,F*.7*S,-F*.7*S,css('--band'));
+  txt(c,'Band force '+F.toFixed(0)+' N',bx+F*.7*S+12,by-F*.7*S-6,'left',css('--band'));}
+ arrow(c,bx,by,0,40,css('--wt'));
+ txt(c,'mg = '+st.W.toFixed(1)+' N',bx-14,by+36,'right',css('--wt'));
+ txt(c,'Pull length L = '+st.L.toFixed(2)+' m',600,80,'left',ink);
+ txt(c,'Pouch height = '+(1.829-st.L*S).toFixed(2)+' m',600,115,'left',ink);
+ txt(c,f<1?(ts===null?'Pulled back, ready':'Releasing'):'Released',600,150,'left',css('--band'));
+ txt(c,'Weight is drawn larger than scale',600,185,'left',css('--mut'));
+}
+function drawF(ft){
+ const c=c2,ink=css('--ink'),gr=css('--gr'),xm=Math.max(st.R*1.1,60),ym=Math.max(st.peak*1.25,10),sc=Math.min(880/xm,250/ym),ox=40,gy=300;
+ const X=x=>ox+x*sc,Y=y=>gy-y*sc;
+ c.clearRect(0,0,960,460);
+ c.strokeStyle=gr;c.lineWidth=2;c.beginPath();c.moveTo(0,gy);c.lineTo(960,gy);c.stroke();
+ for(let d=0;d<=xm;d+=10){c.strokeStyle=css('--line');c.lineWidth=1;c.beginPath();c.moveTo(X(d),gy);c.lineTo(X(d),gy+86);c.stroke();c.save();c.translate(X(d)+6,gy+90);c.rotate(-Math.PI/2);txt(c,d+' m',0,0,'right',css('--mut'));c.restore();}c.strokeStyle=gr;c.lineWidth=2;
+ c.setLineDash([4,7]);c.beginPath();
+ for(let i=0;i<=80;i++){const t=st.T*i/80;i?c.lineTo(X(st.vx*t),Y(st.h+st.vy*t-.5*g*t*t)):c.moveTo(X(st.vx*t),Y(st.h));}
+ c.stroke();c.setLineDash([]);
+ c.fillStyle=css('--band');c.fillRect(X(st.R)-2,gy-14,4,14);
+ txt(c,'Lands at '+st.R.toFixed(1)+' m',940,56,'right',css('--band'));
+ if(ft===null)ft=0;
+ const t=Math.min(Math.max(ft,0),st.T),y=Math.max(st.h+st.vy*t-.5*g*t*t,0),vy=st.vy-g*t,px=X(st.vx*t),py=Y(y),ex=px+st.vx*3;
+ txt(c,'t = '+t.toFixed(2)+' s     height = '+y.toFixed(1)+' m',940,28,'right',ink);
+ c.fillStyle=css('--card');c.strokeStyle=ink;c.lineWidth=3;c.beginPath();c.arc(px,py,16,0,7);c.fill();c.stroke();
+ arrow(c,px,py,0,70,css('--wt'));txt(c,'mg '+st.W.toFixed(1)+' N',px+14,py+46,'left',css('--wt'));
+ arrow(c,px+16,py,st.vx*5-16,0,css('--vx'));txt(c,'vx '+st.vx.toFixed(1),px+26,py-14,'left',css('--vx'));
+ if(Math.abs(vy)>.15)arrow(c,px-18,py,0,-vy*5,css('--vy'));
+ txt(c,'vy '+vy.toFixed(1),px-28,py-vy*5+5,'right',css('--vy'));
+
+}
+function loop(now){
+ const el=t0===null?null:(now-t0)/1000;
+ drawL(run?el:null);drawF(run&&el>TL?el-TL:null);
+ requestAnimationFrame(loop);
+}
+function launch(){t0=performance.now();run=true;}
+['L','H','M'].forEach(i=>$(i).addEventListener('input',()=>{tm=null;calc();run=false;t0=null;}));
+$('go').onclick=launch;$('go2').onclick=launch;
+trials.forEach((a,i)=>{const b=document.createElement('button');b.textContent=i+1;b.title='Trial '+(i+1);
+ b.onclick=()=>{$('L').value=a[0];$('H').value=1.83;$('M').value=m0;tm=[a[1],a[2]];calc();launch();};$('tb').appendChild(b);});
+calc();requestAnimationFrame(loop);
+</script></main></body></html>
